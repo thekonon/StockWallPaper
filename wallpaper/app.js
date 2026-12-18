@@ -10,6 +10,7 @@ document.body.innerHTML = `
   <div class="clock">
     <div class="time" id="time">--:--</div>
     <div class="date" id="date"></div>
+    <div class="dayinfo" id="dayinfo"></div>
   </div>
   <div class="card weather">
     <h2><span id="wTitle"></span><span class="stamp" id="wStamp"></span></h2>
@@ -41,6 +42,8 @@ const cfg = {
   maxRows: 40,          // cap on holdings rows per card (cards also fit rows to their height)
   seconds: false,
   interactive: true,    // background reacts to mouse moves and clicks (needs Lively's wallpaper input set to Mouse)
+  goal: "",             // portfolio goal in the display currency; empty = next round milestone
+  showNameDay: true,    // Czech name day and next public holiday under the date
 };
 
 const T = {
@@ -49,14 +52,16 @@ const T = {
         noHold: "Zadej akcie ve formátu AAPL:10, MSFT:5", fail: "Nepodařilo se načíst data", unknown: "neznámý symbol",
         eod: "závěr.", more: "dalších", overview: "Celkový přehled", cash: "Hotovost", pnl: "Nerealizovaný zisk",
         chg1: "Změna za 1 měsíc", chg3: "Změna za 3 měsíce", chg6: "Změna za 6 měsíců", high: "Maximum (6 měs.)", low: "Minimum (6 měs.)",
-        positions: "Počet pozic", chart: "Celková hodnota · 6 měsíců", chartSince: "Celková hodnota · od {d}", records: { one: "záznam", few: "záznamy", many: "záznamu", other: "záznamů" },
+        positions: "Počet pozic", chgPeriods: "Změna 1M · 3M · 6M", highlow: "Max / min (6 měs.)", best: "Nejsilnější dnes", worst: "Nejslabší dnes",
+        goal: "Cíl", goalAuto: "další milník", left: "zbývá", reached: "Cíl splněn 🎉", chart: "Celková hodnota · 6 měsíců", chartSince: "Celková hodnota · od {d}", records: { one: "záznam", few: "záznamy", many: "záznamu", other: "záznamů" },
         noHistory: "Historie zatím není. První záznam vytvoří synchronizace IBKR (každých 8 h)." },
   en: { portfolio: "Portfolio", today: "today", feels: "feels", wind: "wind", hum: "humidity",
         needKey: "Add your Finnhub API key and holdings in Lively → Customize.",
         noHold: "Enter holdings like AAPL:10, MSFT:5", fail: "Couldn't load data", unknown: "unknown symbol",
         eod: "close", more: "more", overview: "Overview", cash: "Cash", pnl: "Unrealized P&L",
         chg1: "1-month change", chg3: "3-month change", chg6: "6-month change", high: "6-month high", low: "6-month low",
-        positions: "Positions", chart: "Total value · 6 months", chartSince: "Total value · since {d}", records: { one: "record", other: "records" },
+        positions: "Positions", chgPeriods: "Change 1M · 3M · 6M", highlow: "6-month high / low", best: "Strongest today", worst: "Weakest today",
+        goal: "Goal", goalAuto: "next milestone", left: "to go", reached: "Goal reached 🎉", chart: "Total value · 6 months", chartSince: "Total value · since {d}", records: { one: "record", other: "records" },
         noHistory: "No history yet. The IBKR sync (every 8 h) writes the first record." },
 };
 const WMO = {
@@ -86,10 +91,70 @@ const hhmm = (d) => d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-di
 const shortDate = (d) => d.toLocaleDateString(loc(), { day: "numeric", month: "numeric" });
 
 /* ---------- clock ---------- */
+let dayInfoKey = "";
 function tick() {
   const d = new Date();
   $("time").textContent = d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit", second: cfg.seconds ? "2-digit" : undefined });
   $("date").textContent = d.toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const key = d.toDateString() + L() + cfg.showNameDay; // recompute once a day (or when settings change)
+  if (key !== dayInfoKey) { dayInfoKey = key; $("dayinfo").innerHTML = cfg.showNameDay ? dayInfo(d) : ""; }
+}
+
+/* ---------- Czech name days & public holidays ---------- */
+// Czech name-day calendar, 1 Jan … 31 Dec including 29 Feb (source: svatkyapi.cz; embedded so it works offline).
+const NAMEDAYS = "Nový rok|Karina|Radmila|Diana|Dalimil|Tři králové|Vilma|Čestmír|Vladan|Břetislav|Bohdana|Pravoslav|Edita|Radovan|Alice|Ctirad|Drahoslav|Vladislav|Doubravka|Ilona|Běla|Slavomír|Zdeněk|Milena|Miloš|Zora|Ingrid|Otýlie|Zdislava|Robin|Marika|Hynek|Nela|Blažej|Jarmila|Dobromila|Vanda|Veronika|Milada|Apolena|Mojmír|Božena|Slavěna|Věnceslav|Valentýn|Jiřina|Ljuba|Miloslav|Gizela|Patrik|Oldřich|Lenka|Petr|Svatopluk|Matěj|Liliana|Dorota|Alexandr|Lumír|Horymír|Bedřich|Anežka|Kamil|Stela|Kazimír|Miroslav|Tomáš|Gabriela|Františka|Viktorie|Anděla|Řehoř|Růžena|Rút a Matylda|Ida|Elena a Herbert|Vlastimil|Eduard|Josef|Světlana|Radek|Leona|Ivona|Gabriel|Marián|Emanuel|Dita|Soňa|Taťána|Arnošt|Kvido|Hugo|Erika|Richard|Ivana|Miroslava|Vendula|Heřman a Hermína|Ema|Dušan|Darja|Izabela|Julius|Aleš|Vincenc|Anastázie|Irena|Rudolf|Valérie|Rostislav|Marcela|Alexandra|Evženie|Vojtěch|Jiří|Marek|Oto|Jaroslav|Vlastislav|Robert|Blahoslav|Svátek práce|Zikmund|Alexej|Květoslav|Klaudie|Radoslav|Stanislas|Den vítězství|Ctibor|Blažena|Svatava|Pankrác|Servác|Bonifác|Žofie|Přemysl|Aneta|Nataša|Ivo|Zbyšek|Monika|Emil|Vladimír|Jana|Viola|Filip|Valdemar|Vilém|Maxmilián|Ferdinand|Kamila|Laura|Jarmil|Tamara|Dalibor|Dobroslav|Norbert|Iveta a Slavoj|Medard|Stanislava|Gita|Bruno|Antonie|Antonín|Roland|Vít|Zbyněk|Adolf|Milan|Leoš|Květa|Alois|Pavla|Zdeňka|Jan|Ivan|Adriana|Ladislav|Lubomír|Petr a Pavel|Šárka|Jaroslava|Patricie|Radomír|Prokop|Cyril a Metoděj|Den upálení mistra Jana Husa|Bohuslava|Nora|Drahoslava|Libuše a Amálie|Olga|Bořek|Markéta|Karolína|Jindřich|Luboš|Martina|Drahomíra|Čeněk|Ilja|Vítězslav|Magdaléna|Libor|Kristýna|Jakub|Anna|Věroslav|Viktor|Marta|Bořivoj|Ignác|Oskar|Gustav|Miluše|Dominik|Kristián|Oldřiška|Lada|Soběslav|Roman|Vavřinec|Zuzana|Klára|Alena|Alan|Hana|Jáchym|Petra|Helena|Ludvík|Bernard|Johana|Bohuslav|Sandra|Bartoloměj|Radim|Luděk|Otakar|Augustýn|Evelína|Vladěna|Pavlína|Linda a Samuel|Adéla|Bronislav|Jindřiška|Boris|Boleslav|Regína|Mariana|Daniela|Irma|Denisa|Marie|Lubor|Radka|Jolana|Ludmila|Naděžda|Kryštof|Zita|Oleg|Matouš|Darina|Berta|Jaromír|Zlata|Andrea|Jonáš|Václav|Michal|Jeroným|Igor|Olivie a Oliver|Bohumil|František|Eliška|Hanuš|Justýna|Věra|Štefan a Sára|Marina|Andrej|Marcel|Renáta|Agáta|Tereza|Havel|Hedvika|Lukáš|Michaela|Vendelín|Brigita|Sabina|Teodor|Nina|Beáta|Erik|Šarlota a Zoe|Den vzniku samostatného československého státu|Silvie|Tadeáš|Štěpánka|Felix|Památka zesnulých|Hubert|Karel|Miriam|Liběna|Saskie|Bohumír|Bohdan|Evžen|Martin|Benedikt|Tibor|Sáva|Leopold|Otmar|Mahulena|Romana|Alžběta|Nikola|Albert|Cecílie|Klement|Emílie|Kateřina|Artur|Xenie|René|Zina|Ondřej|Iva|Blanka|Svatoslav|Barbora|Jitka|Mikuláš|Ambrož|Květoslava|Vratislav|Julie|Dana|Simona|Lucie|Lýdie|Radana a Radan|Albína|Daniel|Miloslav|Ester|Dagmar|Natálie|Šimon|Vlasta|Adam a Eva|Boží hod vánoční|Štěpán|Žaneta|Bohumila|Judita|David|Silvestr".split("|");
+const NOT_A_NAME = new Set(["Nový rok", "Tři králové", "Svátek práce", "Den vítězství", "Den upálení mistra Jana Husa",
+  "Den vzniku samostatného československého státu", "Památka zesnulých", "Boží hod vánoční"]);
+function nameFor(d) { // index in a leap-year calendar, so 29 Feb has its own slot
+  return NAMEDAYS[Math.round((Date.UTC(2028, d.getMonth(), d.getDate()) - Date.UTC(2028, 0, 1)) / DAY)] || "";
+}
+function easterSunday(y) { // anonymous Gregorian algorithm
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day);
+}
+function czechHolidays(y) {
+  const e = easterSunday(y), shift = (n) => new Date(y, e.getMonth(), e.getDate() + n);
+  return [
+    [new Date(y, 0, 1), "Den obnovy samostatného českého státu", "Restoration Day of the Czech State"],
+    [shift(-2), "Velký pátek", "Good Friday"],
+    [shift(1), "Velikonoční pondělí", "Easter Monday"],
+    [new Date(y, 4, 1), "Svátek práce", "Labour Day"],
+    [new Date(y, 4, 8), "Den vítězství", "Victory in Europe Day"],
+    [new Date(y, 6, 5), "Den Cyrila a Metoděje", "Saints Cyril and Methodius Day"],
+    [new Date(y, 6, 6), "Den upálení mistra Jana Husa", "Jan Hus Day"],
+    [new Date(y, 8, 28), "Den české státnosti", "Czech Statehood Day"],
+    [new Date(y, 9, 28), "Den vzniku Československa", "Czechoslovak Independence Day"],
+    [new Date(y, 10, 17), "Den boje za svobodu a demokracii", "Freedom and Democracy Day"],
+    [new Date(y, 11, 24), "Štědrý den", "Christmas Eve"],
+    [new Date(y, 11, 25), "1. svátek vánoční", "Christmas Day"],
+    [new Date(y, 11, 26), "2. svátek vánoční", "St. Stephen's Day"],
+  ].map(([date, cs, en]) => ({ date, cs, en }));
+}
+function nextHoliday(now) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const h = [...czechHolidays(today.getFullYear()), ...czechHolidays(today.getFullYear() + 1)].find((x) => x.date >= today);
+  return { ...h, days: Math.round((h.date - today) / DAY) };
+}
+function dayInfo(now) {
+  const cs = L() === "cs";
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const name = nameFor(now), next = nameFor(tomorrow);
+  let nd;
+  if (NOT_A_NAME.has(name)) nd = `<b>${esc(name)}</b>`;
+  else if (cs) nd = `${/ a /.test(name) ? "Svátek mají" : "Svátek má"} <b>${esc(name)}</b>`;
+  else nd = `Name day: <b>${esc(name)}</b>`;
+  if (next && !NOT_A_NAME.has(next)) nd += cs ? `, zítra ${esc(next)}` : `, tomorrow ${esc(next)}`;
+
+  const h = nextHoliday(now), hn = esc(cs ? h.cs : h.en);
+  let hol;
+  if (h.days === 0) hol = cs ? `Dnes je státní svátek: <b>${hn}</b>` : `Public holiday today: <b>${hn}</b>`;
+  else if (h.days === 1) hol = cs ? `Zítra: ${hn}` : `Tomorrow: ${hn}`;
+  else if (cs) hol = `${hn} za ${h.days} ${h.days < 5 ? "dny" : "dní"}`;
+  else hol = `${hn} in ${h.days} days`;
+  return `${nd} · ${hol}`;
 }
 
 async function getJSON(url) {
@@ -366,9 +431,6 @@ function valueAt(series, daysAgo) {
 function renderStats(views, series, f) {
   const total = views.reduce((s, v) => s + v.value, 0), prev = views.reduce((s, v) => s + v.prev, 0);
   const kv = [];
-  if (views.length > 1) {
-    for (const v of views) kv.push([`<span class="dot" style="background:${v.color}"></span>${esc(v.name)}`, f.money(v.value)]);
-  }
   const cash = views.reduce((s, v) => s + v.cash, 0);
   if (cash) kv.push([t("cash"), f.money(cash)]);
   const pnls = views.filter((v) => v.pnl != null);
@@ -376,28 +438,72 @@ function renderStats(views, series, f) {
     const p = pnls.reduce((s, v) => s + v.pnl, 0);
     kv.push([t("pnl") + (pnls.length < views.length ? ` (${pnls.map((v) => esc(v.key)).join(", ")})` : ""), `<span class="${p >= 0 ? "up" : "down"}">${f.signed(p)}</span>`]);
   }
-  for (const [k, days] of [["chg1", 30], ["chg3", 91], ["chg6", 182]]) {
+  // 1/3/6-month change in one row: percentages only (amounts live in the chart tooltip).
+  kv.push([t("chgPeriods"), [30, 91, 182].map((days) => {
     const p = valueAt(series, days);
-    kv.push([t(k), p ? changeLine(f, total, p.total) : `<span class="note">—</span>`]);
-  }
+    if (!p || !p.total) return `<span class="note">—</span>`;
+    const dp = ((total - p.total) / p.total) * 100;
+    return `<span class="${dp >= 0 ? "up" : "down"}">${f.pct(dp)}</span>`;
+  }).join(` <span class="note">·</span> `)]);
   const win = series.filter((p) => p.t >= Date.now() - 182.5 * DAY);
   if (win.length > 1) {
     const hi = win.reduce((a, b) => (b.total > a.total ? b : a)), lo = win.reduce((a, b) => (b.total < a.total ? b : a));
-    kv.push([t("high"), `${f.money(hi.total)} <span class="note">${shortDate(new Date(hi.t))}</span>`]);
-    kv.push([t("low"), `${f.money(lo.total)} <span class="note">${shortDate(new Date(lo.t))}</span>`]);
+    kv.push([t("highlow"), `${f.compact(hi.total)} / ${f.compact(lo.total)}`]);
   }
-  kv.push([t("positions"), String(views.reduce((s, v) => s + v.rows.length, 0))]);
 
+  // Broker split: bar + legend with amounts (the per-broker cards carry the details).
   const alloc = views.length > 1 ? `
     <div class="alloc">${views.map((v) => `<span style="flex:${Math.max(v.value, 0)} 1 0;background:${v.color}"></span>`).join("")}</div>
-    <div class="alloc-legend">${views.map((v) => `<span><span class="dot" style="background:${v.color}"></span>${esc(v.key === "manual" ? v.name : v.key)} ${total ? Math.round((v.value / total) * 100) : 0} %</span>`).join("")}</div>` : "";
+    <div class="alloc-legend">${views.map((v) => `<span><span class="dot" style="background:${v.color}"></span>${esc(v.key === "manual" ? v.name : v.key)} ${total ? Math.round((v.value / total) * 100) : 0} % · ${f.compact(v.value)}</span>`).join("")}</div>` : "";
 
   $("sTitle").textContent = t("overview");
   $("stats").innerHTML = `
     <div class="bigval">${f.money(total)}</div>
     <div class="chg">${changeLine(f, total, prev)} ${t("today")}</div>
     ${alloc}
-    <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}</div>`;
+    <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}</div>
+    ${moversHtml(views, f)}
+    ${goalHtml(total, f)}`;
+}
+
+// Today's strongest and weakest holdings (live-priced only; same symbol at two brokers counts once).
+function moversHtml(views, f) {
+  const bySym = new Map();
+  for (const v of views) for (const r of v.rows) {
+    if (!r.live || !r.prev) continue;
+    const m = bySym.get(r.sym) || { sym: r.sym, value: 0, prev: 0 };
+    m.value += r.value; m.prev += r.prev;
+    bySym.set(r.sym, m);
+  }
+  const list = [...bySym.values()].map((m) => ({ ...m, dp: ((m.value - m.prev) / m.prev) * 100, abs: m.value - m.prev }))
+    .sort((a, b) => b.dp - a.dp);
+  if (list.length < 2) return "";
+  const n = Math.min(3, Math.floor(list.length / 2));
+  const cell = (m) => `<div class="mv"><b>${esc(m.sym)}</b><span class="${m.dp >= 0 ? "up" : "down"}">${f.pct(m.dp)}</span></div>`;
+  const best = list.slice(0, n), worst = list.slice(-n).reverse();
+  return `<div class="movers">
+    <div class="h">${t("best")}</div><div class="h">${t("worst")}</div>
+    ${best.map((m, i) => cell(m) + cell(worst[i])).join("")}
+  </div>`;
+}
+
+// Goal: the "goal" setting (in the display currency), or else the next round milestone above the total.
+function goalHtml(total, f) {
+  if (!(total > 0)) return "";
+  let goal = parseFloat(String(cfg.goal || "").replace(/[^\d.,]/g, "").replace(",", "."));
+  const auto = !(goal > 0);
+  if (auto) {
+    const step = Math.pow(10, Math.floor(Math.log10(total))) / 10;
+    goal = Math.ceil(total / step) * step;
+    if (goal - total < step / 5) goal += step;
+  }
+  const p = Math.min(100, (total / goal) * 100);
+  const left = goal - total;
+  return `<div class="goal">
+    <div class="gl"><span>${t("goal")} ${f.money(goal)}${auto ? ` <span class="note">(${t("goalAuto")})</span>` : ""}</span><b>${Math.floor(p)} %</b></div>
+    <div class="bar"><span style="width:${p}%"></span></div>
+    <div class="gl"><span>${left > 0 ? `${t("left")} ${f.money(left)}` : t("reached")}</span></div>
+  </div>`;
 }
 
 /* ---------- chart: total value, last 6 months ---------- */

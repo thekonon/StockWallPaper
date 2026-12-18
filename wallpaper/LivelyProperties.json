@@ -49,6 +49,16 @@
     "value": true,
     "text": "Show individual holdings"
   },
+  "goal": {
+    "type": "textbox",
+    "value": "",
+    "text": "Portfolio goal (in the display currency; empty = next round milestone)"
+  },
+  "showNameDay": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Show name day (svátek) and next public holiday"
+  },
   "interactive": {
     "type": "checkbox",
     "value": true,

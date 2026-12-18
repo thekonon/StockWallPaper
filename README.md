@@ -8,7 +8,8 @@ A live Windows desktop wallpaper for [Lively Wallpaper](https://www.rocksdaniste
   - **Interactive Brokers** (read-only Flex Query, synced every 8 hours)
   - **eToro** (read-only API key, synced every 15 minutes)
   - or a **manual list** like `AAPL:10, MSFT:5`
-- **An overview** with the combined total in CZK, USD or EUR, the broker split, cash, and the change over 1, 3 and 6 months, plus the 6-month high and low
+- **An overview** with the combined total in CZK, USD or EUR, the broker split, cash, unrealized P&L, the change over 1, 3 and 6 months, the 6-month high and low, **today's strongest and weakest holdings**, and a **goal progress bar**. The goal is set in Customize; with none set, it aims for the next round milestone.
+- **Czech name day (svátek)** today and tomorrow, plus a countdown to the next **public holiday**, under the date. Works offline and covers Easter's moving holidays.
 - **A chart of the total value over the last 6 months**
 - **A CSV log** (`time;etoro;ibkr;total;currency`) with one row per IBKR sync, which also feeds the chart
 
