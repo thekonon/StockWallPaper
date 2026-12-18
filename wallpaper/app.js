@@ -5,7 +5,7 @@ if (window.__deskinfoStarted) return; // the loader's fallback can race a slow r
 window.__deskinfoStarted = true;
 
 document.body.innerHTML = `
-<div class="bg"><i></i><i></i><i></i><i></i><i></i></div><div class="grain"></div><div class="vignette"></div>
+<div class="bg"><div class="layer"><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b></div><div class="glow" id="glow"></div></div><div class="grain"></div><div class="vignette"></div>
 <div class="wrap"><div class="grid">
   <div class="clock">
     <div class="time" id="time">--:--</div>
@@ -40,6 +40,7 @@ const cfg = {
   useEtoro: true,       // etoro.js from etoro-sync.ps1
   maxRows: 40,          // cap on holdings rows per card (cards also fit rows to their height)
   seconds: false,
+  interactive: true,    // background reacts to mouse moves and clicks (needs Lively's wallpaper input set to Mouse)
 };
 
 const T = {
@@ -473,6 +474,58 @@ function renderChart(series, f) {
   });
   hit.addEventListener("mouseleave", () => { tip.hidden = true; cx.setAttribute("visibility", "hidden"); cdot.setAttribute("visibility", "hidden"); });
 }
+
+/* ---------- interactive background ---------- */
+// Lively forwards desktop mouse input to the wallpaper when "Wallpaper input" is set to Mouse.
+// Move: a glow trails the cursor and the colour field shifts slightly (parallax).
+// Click: a colour burst blooms from the click, and the blobs are shoved away from it, then drift back.
+(function interactiveBackground() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const bg = document.querySelector(".bg"), layer = bg.querySelector(".layer"), glow = $("glow");
+  const blobs = [...layer.children];
+  const BURST_COLORS = ["255, 40, 70", "200, 30, 120", "255, 110, 40", "255, 95, 150", "170, 20, 45", "255, 165, 60"];
+  let tx = innerWidth / 2, ty = innerHeight / 2, gx = tx, gy = ty, raf = 0, idle = 0;
+
+  const follow = () => { // glow eases toward the cursor; the loop stops once it has caught up
+    gx += (tx - gx) * 0.07; gy += (ty - gy) * 0.07;
+    glow.style.transform = `translate(${gx}px, ${gy}px)`;
+    raf = Math.abs(tx - gx) + Math.abs(ty - gy) > 0.5 ? requestAnimationFrame(follow) : 0;
+  };
+
+  addEventListener("mousemove", (e) => {
+    if (!cfg.interactive) return;
+    tx = e.clientX; ty = e.clientY;
+    glow.classList.add("on");
+    layer.style.transform = `translate(${(0.5 - tx / innerWidth) * 4}vmax, ${(0.5 - ty / innerHeight) * 4}vmax)`;
+    if (!raf) raf = requestAnimationFrame(follow);
+    clearTimeout(idle);
+    idle = setTimeout(() => { glow.classList.remove("on"); layer.style.transform = ""; }, 3000);
+  }, { passive: true });
+
+  addEventListener("mousedown", (e) => {
+    if (!cfg.interactive) return;
+    const c = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
+    const b = document.createElement("div");
+    b.className = "burst";
+    b.style.left = e.clientX + "px";
+    b.style.top = e.clientY + "px";
+    b.style.background = `radial-gradient(circle, rgba(${c}, .55) 0%, rgba(${c}, .18) 35%, rgba(${c}, 0) 62%)`;
+    b.addEventListener("animationend", () => b.remove());
+    bg.appendChild(b);
+    const bursts = bg.querySelectorAll(".burst");
+    if (bursts.length > 8) bursts[0].remove();
+
+    for (const w of blobs) { // shove each blob away from the click, harder when it's close
+      const r = w.firstElementChild.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY;
+      const d = Math.hypot(dx, dy) || 1, force = Math.min(1, 700 / d) * 10; // vmax
+      w.classList.add("kick");
+      w.style.transform = `translate(${(dx / d) * force}vmax, ${(dy / d) * force}vmax)`;
+      clearTimeout(w._back);
+      w._back = setTimeout(() => { w.classList.remove("kick"); w.style.transform = ""; }, 1400);
+    }
+  });
+})();
 
 /* ---------- Lively integration ---------- */
 let reloadTimer = null, cityChanged = false;

@@ -49,6 +49,11 @@
     "value": true,
     "text": "Show individual holdings"
   },
+  "interactive": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Background reacts to mouse (enable Lively's wallpaper input: Mouse)"
+  },
   "seconds": {
     "type": "checkbox",
     "value": false,
