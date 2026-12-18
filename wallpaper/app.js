@@ -5,7 +5,7 @@ if (window.__deskinfoStarted) return; // the loader's fallback can race a slow r
 window.__deskinfoStarted = true;
 
 document.body.innerHTML = `
-<div class="bg"></div>
+<div class="bg"><i></i><i></i><i></i><i></i><i></i></div><div class="grain"></div><div class="vignette"></div>
 <div class="wrap"><div class="grid">
   <div class="clock">
     <div class="time" id="time">--:--</div>
@@ -212,13 +212,17 @@ async function loadPortfolio() {
   // Finnhub's free plan only has US listings: live quotes for US stocks, the broker's last price for the rest.
   const quotes = {};
   if (cfg.apiKey) {
+    // Last good quote per symbol, reused (up to 12 h) when a request fails, e.g. Finnhub's 60/min limit.
+    const cache = JSON.parse(localStorage.getItem("quotes") || "{}");
     const syms = [...new Set(groups.flatMap((g) => g.holdings.filter((h) => h.canLive).map((h) => h.sym)))];
     await Promise.all(syms.map(async (sym) => {
       try {
         const q = await getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(cfg.apiKey)}`);
-        if (q && q.c > 0) quotes[sym] = q;
+        if (q && q.c > 0) { quotes[sym] = q; cache[sym] = { q, at: Date.now() }; return; }
       } catch {}
+      if (cache[sym] && Date.now() - cache[sym].at < 12 * 36e5) quotes[sym] = cache[sym].q;
     }));
+    localStorage.setItem("quotes", JSON.stringify(cache));
   }
   for (const g of groups) {
     g.items = g.holdings.map((h) => {
@@ -425,10 +429,10 @@ function renderChart(series, f) {
   }
   svg += `<path class="line" d="${pts.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.total).toFixed(1)}`).join("")}"/>`;
   const last = pts[pts.length - 1];
-  svg += `<circle cx="${X(last.t)}" cy="${Y(last.total)}" r="4" fill="var(--fg)" stroke="#161b29" stroke-width="2"/>
+  svg += `<circle cx="${X(last.t)}" cy="${Y(last.total)}" r="4" fill="var(--fg)" stroke="var(--surface)" stroke-width="2"/>
     <text class="endlabel" x="${X(last.t) + 10}" y="${Y(last.total) + 4}">${esc(f.compact(last.total))}</text>
     <line class="cross" id="cx" y1="${m.t}" y2="${m.t + ph}" visibility="hidden"/>
-    <circle id="cdot" r="5" fill="var(--fg)" stroke="#161b29" stroke-width="2" visibility="hidden"/>
+    <circle id="cdot" r="5" fill="var(--fg)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>
     <rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent" id="chit"/>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("chart"))}">${svg}</svg><div class="tip" id="ctip" hidden></div>`;
 
