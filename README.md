@@ -83,7 +83,7 @@ The Flex Web Service can only download reports you define. It can't trade or mov
 2. Click **+** on **Activity Flex Query**:
    - **Name:** e.g. `Wallpaper Positions`
    - **Sections:** tick **Open Positions**. Options: **Summary**. Fields: **Symbol, Quantity, Currency, Asset Class, Listing Exchange, Mark Price**.
-     - Optional: add the **FIFO P/L Unrealized** field to show unrealized P&L.
+     - Optional, for unrealized P&L: add **Cost Basis Money**, which gives a live P&L computed from current prices, and/or **FIFO P/L Unrealized**, IBKR's end-of-day figure, used as a fallback.
      - Optional: tick the **Cash Report** section (field **Ending Cash**) to include cash in the totals.
      - Leave out the account ID and everything else.
    - **Format:** XML. **Period:** Last Business Day.

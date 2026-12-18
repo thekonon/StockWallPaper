@@ -63,9 +63,12 @@ try {
       if (-not $p -or ($p.levelOfDetail -and $p.levelOfDetail -ne 'SUMMARY')) { continue }
       $key = "$($p.symbol)|$($p.currency)"
       if (-not $agg.Contains($key)) {
-        $agg[$key] = [ordered]@{ symbol = $p.symbol; quantity = 0.0; currency = $p.currency; exchange = $p.listingExchange; markPrice = [double]$p.markPrice }
+        $agg[$key] = [ordered]@{ symbol = $p.symbol; quantity = 0.0; currency = $p.currency; exchange = $p.listingExchange; markPrice = [double]$p.markPrice; costBasis = $null }
       }
       $agg[$key].quantity += [double]$p.position
+      # Optional: present only if the query includes "Cost Basis Money" (total paid, position currency).
+      # Lets the wallpaper compute unrealized P&L live from current prices.
+      if ($p.costBasisMoney) { $agg[$key].costBasis = [double]$agg[$key].costBasis + [double]$p.costBasisMoney }
       # Optional: present only if the query includes "FIFO P/L Unrealized".
       if ($p.fifoPnlUnrealized) { $pnl[$p.currency] = [double]$pnl[$p.currency] + [double]$p.fifoPnlUnrealized }
     }

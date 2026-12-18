@@ -197,7 +197,7 @@ async function loadPortfolio() {
     if (!d || !d.positions || !d.positions.length) continue;
     groups.push({
       key: b.key, name: b.name, color: b.color, stamp: d.asOf || d.updated, cash: d.cash || null, pnl: d.pnl || null,
-      holdings: d.positions.map((p) => ({ sym: p.symbol, qty: p.quantity, cur: p.currency, mark: p.markPrice, canLive: p.live ?? p.currency === "USD" })),
+      holdings: d.positions.map((p) => ({ sym: p.symbol, qty: p.quantity, cur: p.currency, mark: p.markPrice, costBasis: p.costBasis ?? null, canLive: p.live ?? p.currency === "USD" })),
     });
   }
   history = await loadDataFile("history.js", "HISTORY");
@@ -267,10 +267,12 @@ function render() {
   const f = fmt();
   const views = pf.groups.map((g) => {
     const bySym = new Map();
-    let positions = 0, prev = 0;
+    let positions = 0, prev = 0, livePnl = null;
     for (const h of g.items) {
       const v = f.conv(h.price * h.qty, h.cur), p = f.conv(h.prev * h.qty, h.cur);
       positions += v; prev += p;
+      // Unrealized P&L at the current price, when the broker supplies cost basis (IBKR "Cost Basis Money").
+      if (h.costBasis != null && h.price > 0) livePnl = (livePnl || 0) + v - f.conv(h.costBasis, h.cur);
       const r = bySym.get(h.sym) || { sym: h.sym, value: 0, prev: 0, live: false, known: false };
       r.value += v; r.prev += p; r.live ||= h.live; r.known ||= h.price > 0;
       bySym.set(h.sym, r);
@@ -279,7 +281,7 @@ function render() {
     return {
       key: g.key, name: g.name, color: g.color, stamp: g.stamp,
       rows: [...bySym.values()].sort((a, b) => b.value - a.value),
-      cash, pnl: g.pnl ? f.mapTotal(g.pnl) : null,
+      cash, pnl: livePnl ?? (g.pnl ? f.mapTotal(g.pnl) : null),
       value: positions + cash, prev: prev + cash,
     };
   });
