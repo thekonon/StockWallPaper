@@ -43,6 +43,11 @@ body {
   mix-blend-mode: screen; pointer-events: none; will-change: transform, opacity;
   animation: burst 5.5s cubic-bezier(.1, .7, .2, 1) forwards;
 }
+.smear {
+  position: absolute; border-radius: 50%; mix-blend-mode: screen; pointer-events: none; will-change: transform, opacity;
+  animation: smear 3.2s cubic-bezier(.2, .6, .3, 1) forwards;
+}
+@keyframes smear { 0% { transform: scale(.35); opacity: .95; } 100% { transform: scale(1.5); opacity: 0; } }
 @keyframes burst { 0% { transform: scale(.04); opacity: 1; } 55% { opacity: .65; } 100% { transform: scale(1.7); opacity: 0; } }
 .bg i {
   position: absolute; border-radius: 50%; will-change: transform, opacity;

@@ -492,8 +492,50 @@ function renderChart(series, f) {
     raf = Math.abs(tx - gx) + Math.abs(ty - gy) > 0.5 ? requestAnimationFrame(follow) : 0;
   };
 
+  // Drag: a paint trail cycling through the palette, and the blobs get dragged along like stirred liquid.
+  const TRAIL_COLORS = ["255, 40, 70", "215, 30, 110", "255, 95, 150", "255, 110, 40", "255, 165, 60", "230, 50, 60"];
+  let dragging = false, buttonsReported = false, lx = 0, ly = 0, travelled = 0, trailIdx = 0, lastStir = 0, stirBack = 0;
+  const smear = (x, y, speed) => {
+    const size = Math.min(34, 12 + speed * 0.35); // vmax: faster strokes paint wider
+    const c = TRAIL_COLORS[trailIdx++ % TRAIL_COLORS.length];
+    const s = document.createElement("div");
+    s.className = "smear";
+    s.style.cssText = `left:${x}px;top:${y}px;width:${size}vmax;height:${size}vmax;margin:${-size / 2}vmax 0 0 ${-size / 2}vmax;` +
+      `background:radial-gradient(circle, rgba(${c}, .5) 0%, rgba(${c}, .15) 40%, rgba(${c}, 0) 65%)`;
+    s.addEventListener("animationend", () => s.remove());
+    bg.appendChild(s);
+    const all = bg.querySelectorAll(".smear");
+    if (all.length > 70) all[0].remove();
+  };
+  const stir = (dx, dy) => { // pull every blob along the stroke direction; they drift back after the drag
+    const now = performance.now();
+    if (now - lastStir < 120) return;
+    lastStir = now;
+    const d = Math.hypot(dx, dy) || 1, pull = Math.min(9, d * 0.25); // vmax
+    for (const w of blobs) {
+      w.classList.add("kick");
+      w.style.transform = `translate(${(dx / d) * pull}vmax, ${(dy / d) * pull}vmax)`;
+    }
+    clearTimeout(stirBack);
+    stirBack = setTimeout(() => blobs.forEach((w) => { w.classList.remove("kick"); w.style.transform = ""; }), 700);
+  };
+  const endDrag = () => { dragging = false; };
+  addEventListener("mouseup", endDrag);
+  addEventListener("blur", endDrag);
+  document.addEventListener("mouseleave", endDrag);
+
   addEventListener("mousemove", (e) => {
     if (!cfg.interactive) return;
+    // Trust e.buttons once it has ever been reported, in case Lively doesn't forward mouseup.
+    if (e.buttons) buttonsReported = true;
+    if (buttonsReported && !(e.buttons & 1)) dragging = false;
+    if (dragging) {
+      const dx = e.clientX - lx, dy = e.clientY - ly, step = Math.hypot(dx, dy);
+      travelled += step;
+      if (travelled >= 26) { travelled = 0; smear(e.clientX, e.clientY, step); }
+      if (step > 2) stir(dx, dy);
+      lx = e.clientX; ly = e.clientY;
+    }
     tx = e.clientX; ty = e.clientY;
     glow.classList.add("on");
     layer.style.transform = `translate(${(0.5 - tx / innerWidth) * 4}vmax, ${(0.5 - ty / innerHeight) * 4}vmax)`;
@@ -504,6 +546,7 @@ function renderChart(series, f) {
 
   addEventListener("mousedown", (e) => {
     if (!cfg.interactive) return;
+    if (e.button === 0) { dragging = true; lx = e.clientX; ly = e.clientY; travelled = 0; }
     const c = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
     const b = document.createElement("div");
     b.className = "burst";
