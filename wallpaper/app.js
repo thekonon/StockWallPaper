@@ -48,17 +48,15 @@ const T = {
         noHold: "Zadej akcie ve formátu AAPL:10, MSFT:5", fail: "Nepodařilo se načíst data", unknown: "neznámý symbol",
         eod: "závěr.", more: "dalších", overview: "Celkový přehled", cash: "Hotovost", pnl: "Nerealizovaný zisk",
         chg1: "Změna za 1 měsíc", chg3: "Změna za 3 měsíce", chg6: "Změna za 6 měsíců", high: "Maximum (6 měs.)", low: "Minimum (6 měs.)",
-        positions: "Počet pozic", chart: "Celková hodnota · 6 měsíců", records: { one: "záznam", few: "záznamy", many: "záznamu", other: "záznamů" },
-        noHistory: "Historie zatím není. První záznam vytvoří synchronizace IBKR (každých 8 h).",
-        collecting: "Historie se sbírá od {d}. Graf se doplňuje při každé synchronizaci IBKR (každých 8 h)." },
+        positions: "Počet pozic", chart: "Celková hodnota · 6 měsíců", chartSince: "Celková hodnota · od {d}", records: { one: "záznam", few: "záznamy", many: "záznamu", other: "záznamů" },
+        noHistory: "Historie zatím není. První záznam vytvoří synchronizace IBKR (každých 8 h)." },
   en: { portfolio: "Portfolio", today: "today", feels: "feels", wind: "wind", hum: "humidity",
         needKey: "Add your Finnhub API key and holdings in Lively → Customize.",
         noHold: "Enter holdings like AAPL:10, MSFT:5", fail: "Couldn't load data", unknown: "unknown symbol",
         eod: "close", more: "more", overview: "Overview", cash: "Cash", pnl: "Unrealized P&L",
         chg1: "1-month change", chg3: "3-month change", chg6: "6-month change", high: "6-month high", low: "6-month low",
-        positions: "Positions", chart: "Total value · 6 months", records: { one: "record", other: "records" },
-        noHistory: "No history yet. The IBKR sync (every 8 h) writes the first record.",
-        collecting: "Collecting history since {d}. The chart grows with every IBKR sync (every 8 h)." },
+        positions: "Positions", chart: "Total value · 6 months", chartSince: "Total value · since {d}", records: { one: "record", other: "records" },
+        noHistory: "No history yet. The IBKR sync (every 8 h) writes the first record." },
 };
 const WMO = {
   0: ["☀️", "Jasno", "Clear"], 1: ["🌤️", "Skoro jasno", "Mainly clear"], 2: ["⛅", "Polojasno", "Partly cloudy"],
@@ -211,34 +209,42 @@ async function loadPortfolio() {
 
   // Finnhub's free plan only has US listings: live quotes for US stocks, the broker's last price for the rest.
   const quotes = {};
-  if (cfg.apiKey) {
-    // Last good quote per symbol, reused (up to 12 h) when a request fails, e.g. Finnhub's 60/min limit.
-    const cache = JSON.parse(localStorage.getItem("quotes") || "{}");
-    const syms = [...new Set(groups.flatMap((g) => g.holdings.filter((h) => h.canLive).map((h) => h.sym)))];
-    await Promise.all(syms.map(async (sym) => {
-      try {
-        const q = await getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(cfg.apiKey)}`);
-        if (q && q.c > 0) { quotes[sym] = q; cache[sym] = { q, at: Date.now() }; return; }
-      } catch {}
-      if (cache[sym] && Date.now() - cache[sym].at < 12 * 36e5) quotes[sym] = cache[sym].q;
-    }));
-    localStorage.setItem("quotes", JSON.stringify(cache));
-  }
-  for (const g of groups) {
-    g.items = g.holdings.map((h) => {
-      const q = h.canLive && quotes[h.sym];
-      return q ? { ...h, price: q.c, prev: q.pc || q.c, live: true }
-               : { ...h, price: h.mark || 0, prev: h.mark || 0, live: false };
-    });
-    delete g.holdings;
-  }
-  // Keep the last good snapshot if the quote service is down.
-  if (!cfg.apiKey || Object.keys(quotes).length || !pf) {
+  const publish = () => {
+    for (const g of groups) {
+      g.items = g.holdings.map((h) => {
+        const q = h.canLive && quotes[h.sym];
+        return q ? { ...h, price: q.c, prev: q.pc || q.c, live: true }
+                 : { ...h, price: h.mark || 0, prev: h.mark || 0, live: false };
+      });
+    }
     pf = { groups, at: Date.now() };
     localStorage.setItem("pf2", JSON.stringify(pf));
+    render();
+  };
+  if (!cfg.apiKey) { publish(); return; }
+
+  // Last good quote per symbol (kept 12 h): shown immediately, and used when a request fails.
+  const cache = JSON.parse(localStorage.getItem("quotes") || "{}");
+  const syms = [...new Set(groups.flatMap((g) => g.holdings.filter((h) => h.canLive).map((h) => h.sym)))];
+  for (const s of syms) if (cache[s] && Date.now() - cache[s].at < 12 * 36e5) quotes[s] = cache[s].q;
+  publish();
+
+  // Then refresh one symbol at a time, ~2 s apart: stays under Finnhub's 60 requests/min even with
+  // one wallpaper instance per monitor. A newer load (settings change, next interval) cancels this one.
+  const gen = ++loadGen;
+  for (const sym of syms) {
+    if (gen !== loadGen) return;
+    try {
+      const q = await getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(cfg.apiKey)}`);
+      if (q && q.c > 0) { quotes[sym] = q; cache[sym] = { q, at: Date.now() }; }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 2100));
   }
-  render();
+  if (gen !== loadGen) return;
+  localStorage.setItem("quotes", JSON.stringify(cache));
+  publish();
 }
+let loadGen = 0;
 
 /* ---------- rendering ---------- */
 function fmt() {
@@ -401,36 +407,49 @@ function renderChart(series, f) {
   const n = (history && history.rows && history.rows.length) || 0;
   $("cTitle").textContent = t("chart");
   $("cStamp").textContent = n ? `${n} ${t("records")[new Intl.PluralRules(loc()).select(n)] || t("records").other}` : "";
-  const x1 = Date.now(), x0 = x1 - 182.5 * DAY;
-  const pts = series.filter((p) => p.t >= x0);
-  if (pts.length < 2 || pts[pts.length - 1].t - pts[0].t < DAY) {
-    const first = pts.find((p) => !p.live);
-    box.innerHTML = `<div class="empty note">${first ? t("collecting").replace("{d}", new Date(first.t).toLocaleString(loc(), { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })) : t("noHistory")}</div>`;
-    return;
-  }
+  // Time axis: the last 6 months, or just the span of the history collected so far (at least an hour).
+  const x1 = Date.now();
+  const pts = series.filter((p) => p.t >= x1 - 182.5 * DAY);
+  if (!n || pts.length < 2) { box.innerHTML = `<div class="empty note">${t("noHistory")}</div>`; return; }
+  const x0 = Math.min(pts[0].t, x1 - 36e5);
+  const span = x1 - x0;
+  if (span < 182 * DAY) $("cTitle").textContent = t("chartSince").replace("{d}", shortDate(new Date(pts[0].t)));
 
-  const W = box.clientWidth, H = box.clientHeight, m = { l: 78, r: 110, t: 8, b: 22 };
+  const W = box.clientWidth, H = box.clientHeight, m = { l: 100, r: 120, t: 10, b: 22 };
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
-  let lo = Math.min(...pts.map((p) => p.total)), hi = Math.max(...pts.map((p) => p.total));
-  const pad = (hi - lo) * 0.12 || hi * 0.02 || 1;
+  const lo = Math.min(...pts.map((p) => p.total)), hi = Math.max(...pts.map((p) => p.total));
+  // At least ±0.5 % of headroom, so a few crowns of noise read as a flat line rather than a cliff.
+  const pad = Math.max((hi - lo) * 0.12, Math.abs(hi) * 0.005, 1);
   const step = niceStep((hi - lo + 2 * pad) / 4);
   const y0 = Math.floor((lo - pad) / step) * step, y1 = Math.ceil((hi + pad) / step) * step;
   const X = (tm) => m.l + ((tm - x0) / (x1 - x0)) * pw;
   const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * ph;
+  const yLabel = step >= 1e5 ? f.compact : f.money; // compact labels would all read "1,01 mil." on a narrow range
 
   let svg = "";
   for (let v = y0; v <= y1 + step / 2; v += step) {
     svg += `<line class="gridline" x1="${m.l}" x2="${m.l + pw}" y1="${Y(v)}" y2="${Y(v)}"/>
-      <text x="${m.l - 10}" y="${Y(v) + 4}" text-anchor="end">${esc(f.compact(v))}</text>`;
+      <text x="${m.l - 10}" y="${Y(v) + 4}" text-anchor="end">${esc(yLabel(v))}</text>`;
   }
-  const d = new Date(x0); d.setDate(1); d.setHours(0, 0, 0, 0);
-  for (d.setMonth(d.getMonth() + 1); d.getTime() <= x1; d.setMonth(d.getMonth() + 1)) {
-    svg += `<text x="${X(d.getTime())}" y="${H - 4}" text-anchor="middle">${esc(d.toLocaleDateString(loc(), { month: "short" }))}</text>`;
+  if (span > 120 * DAY) { // month labels
+    const d = new Date(x0); d.setDate(1); d.setHours(0, 0, 0, 0);
+    for (d.setMonth(d.getMonth() + 1); d.getTime() <= x1; d.setMonth(d.getMonth() + 1)) {
+      svg += `<text x="${X(d.getTime())}" y="${H - 4}" text-anchor="middle">${esc(d.toLocaleDateString(loc(), { month: "short" }))}</text>`;
+    }
+  } else { // 5 evenly spaced labels: times within two days, dates beyond
+    for (let i = 0; i <= 4; i++) {
+      const tm = x0 + (span * i) / 4, d = new Date(tm);
+      const label = span < 2 * DAY ? (span < DAY ? hhmm(d) : `${shortDate(d)} ${hhmm(d)}`) : shortDate(d);
+      svg += `<text x="${X(tm)}" y="${H - 4}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${esc(label)}</text>`;
+    }
   }
   svg += `<path class="line" d="${pts.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.total).toFixed(1)}`).join("")}"/>`;
+  if (pts.length <= 40) { // sparse history: mark each record
+    svg += pts.slice(0, -1).map((p) => `<circle cx="${X(p.t)}" cy="${Y(p.total)}" r="3" fill="var(--fg)" stroke="var(--surface)" stroke-width="1.5"/>`).join("");
+  }
   const last = pts[pts.length - 1];
   svg += `<circle cx="${X(last.t)}" cy="${Y(last.total)}" r="4" fill="var(--fg)" stroke="var(--surface)" stroke-width="2"/>
-    <text class="endlabel" x="${X(last.t) + 10}" y="${Y(last.total) + 4}">${esc(f.compact(last.total))}</text>
+    <text class="endlabel" x="${X(last.t) + 10}" y="${Y(last.total) + 4}">${esc(step >= 1e5 ? f.compact(last.total) : f.money(last.total))}</text>
     <line class="cross" id="cx" y1="${m.t}" y2="${m.t + ph}" visibility="hidden"/>
     <circle id="cdot" r="5" fill="var(--fg)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>
     <rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent" id="chit"/>`;

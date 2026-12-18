@@ -48,6 +48,24 @@ if ($City)       { $json = Set-Default $json 'city' $City }
 if ($FinnhubKey) { $json = Set-Default $json 'apiKey' $FinnhubKey }
 [IO.File]::WriteAllText($props, $json, $utf8)
 
+# Lively keeps its own copy of the settings once you've opened Customize (or per display layout), and ignores
+# new settings added later. Rebuild those copies from the current settings list, keeping your saved values.
+$saveRoot = Join-Path (Split-Path $Library) 'SaveData\wpdata\deskinfo.mw1'
+if (Test-Path $saveRoot) {
+  foreach ($saved in Get-ChildItem $saveRoot -Recurse -Filter LivelyProperties.json) {
+    $old = [IO.File]::ReadAllText($saved.FullName) | ConvertFrom-Json
+    $merged = [IO.File]::ReadAllText($props) | ConvertFrom-Json
+    foreach ($p in $merged.PSObject.Properties) {
+      $o = $old.PSObject.Properties[$p.Name]
+      if ($o -and $o.Value.type -eq $p.Value.type) { $p.Value.value = $o.Value.value }
+    }
+    if ($City)       { $merged.city.value = $City }
+    if ($FinnhubKey) { $merged.apiKey.value = $FinnhubKey }
+    [IO.File]::WriteAllText($saved.FullName, ($merged | ConvertTo-Json -Depth 5), $utf8)
+    Write-Host "Updated Lively's saved settings: $($saved.FullName)"
+  }
+}
+
 # Encrypted copy of the Finnhub key for log-portfolio.ps1 (live prices for IBKR's US stocks in the CSV).
 if ($FinnhubKey) {
   . "$PSScriptRoot\common.ps1"
