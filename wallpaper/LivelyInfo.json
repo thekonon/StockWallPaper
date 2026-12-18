@@ -1,0 +1,14 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Desk Info — Date, Weather & Portfolio",
+  "Thumbnail": null,
+  "Preview": null,
+  "Desc": "Clock and date, local weather, and your stock portfolio value (IBKR, eToro or manual holdings).",
+  "Author": "MyWidget",
+  "License": null,
+  "Contact": null,
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

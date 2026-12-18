@@ -1,0 +1,13 @@
+# Packaged builds
+*.zip
+
+# Broker data written by the sync scripts (personal positions)
+positions.js
+etoro.js
+*.tmp
+
+# Logs and local config
+*.log
+ibkr.json
+etoro.json
+etoro-instruments.json

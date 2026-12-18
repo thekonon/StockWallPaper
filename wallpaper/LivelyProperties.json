@@ -1,0 +1,57 @@
+{
+  "city": {
+    "type": "textbox",
+    "value": "Praha",
+    "text": "Weather location (city name)"
+  },
+  "apiKey": {
+    "type": "textbox",
+    "value": "",
+    "text": "Finnhub API key (free at finnhub.io)"
+  },
+  "holdings": {
+    "type": "textbox",
+    "value": "AAPL:10, MSFT:5",
+    "text": "Holdings (SYMBOL:shares, comma separated)"
+  },
+  "currency": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Show value in",
+    "items": ["CZK", "USD", "EUR"]
+  },
+  "lang": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Language",
+    "items": ["Čeština", "English"]
+  },
+  "useIbkr": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Use IBKR positions (from ibkr-sync) instead of Holdings"
+  },
+  "useEtoro": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Use eToro positions (from etoro-sync)"
+  },
+  "maxRows": {
+    "type": "slider",
+    "value": 12,
+    "min": 3,
+    "max": 40,
+    "step": 1,
+    "text": "Holdings rows to show"
+  },
+  "showHoldings": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Show individual holdings"
+  },
+  "seconds": {
+    "type": "checkbox",
+    "value": false,
+    "text": "Show seconds"
+  }
+}

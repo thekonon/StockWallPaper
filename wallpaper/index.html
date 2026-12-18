@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk Info</title>
+<style>html, body { margin: 0; height: 100%; background: #0b0f1a; }</style>
+<script>
+/*
+  Loader. Fetches the latest app.js / app.css from DESKINFO_REMOTE (your GitHub Pages URL) on every start,
+  and falls back to the copies bundled next to this file when offline or when DESKINFO_REMOTE is empty.
+  install.ps1 fills DESKINFO_REMOTE in from your git remote.
+*/
+window.DESKINFO_REMOTE = "";
+
+// Lively may deliver settings before app.js has loaded: queue them, app.js replays the queue.
+window.__livelyQueue = [];
+window.livelyPropertyListener = function (name, val) { window.__livelyQueue.push([name, val]); };
+
+(function () {
+  var done = false;
+  function load(base, onFail) {
+    var bust = "?t=" + Date.now();
+    var css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = base + "app.css" + bust;
+    var js = document.createElement("script");
+    js.src = base + "app.js" + bust;
+    var timer = onFail && setTimeout(fail, 8000); // network hanging: give up on remote
+    function fail() { if (done) return; done = true; css.remove(); js.remove(); onFail(); }
+    js.onload = function () { clearTimeout(timer); done = true; window.DESKINFO_SOURCE = base || "local"; };
+    js.onerror = function () { clearTimeout(timer); if (onFail) fail(); };
+    document.head.appendChild(css);
+    document.head.appendChild(js);
+  }
+  var remote = (window.DESKINFO_REMOTE || "").trim();
+  if (remote) load(remote.replace(/\/?$/, "/"), function () { done = false; load("", null); });
+  else load("", null);
+})();
+</script>
+</head>
+<body></body>
+</html>
