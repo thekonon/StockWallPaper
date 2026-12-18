@@ -48,6 +48,12 @@ if ($City)       { $json = Set-Default $json 'city' $City }
 if ($FinnhubKey) { $json = Set-Default $json 'apiKey' $FinnhubKey }
 [IO.File]::WriteAllText($props, $json, $utf8)
 
+# Encrypted copy of the Finnhub key for log-portfolio.ps1 (live prices for IBKR's US stocks in the CSV).
+if ($FinnhubKey) {
+  . "$PSScriptRoot\common.ps1"
+  @{ key = (Protect-Text $FinnhubKey) } | ConvertTo-Json | Set-Content (Join-Path $MwDir 'finnhub.json') -Encoding UTF8
+}
+
 Write-Host "Installed to $dst"
 Write-Host $(if ($Remote) { "Auto-update from: $Remote" } else { "Auto-update: off (bundled copy only)" })
 Write-Host "Restart Lively and pick 'Desk Info' in the library."

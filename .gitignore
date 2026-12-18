@@ -1,13 +1,16 @@
 # Packaged builds
 *.zip
 
-# Broker data written by the sync scripts (personal positions)
+# Broker data written by the sync scripts (personal positions and history)
 positions.js
 etoro.js
+history.js
+portfolio-history.csv
 *.tmp
 
 # Logs and local config
 *.log
 ibkr.json
 etoro.json
+finnhub.json
 etoro-instruments.json

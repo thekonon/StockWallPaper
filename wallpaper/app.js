@@ -6,46 +6,59 @@ window.__deskinfoStarted = true;
 
 document.body.innerHTML = `
 <div class="bg"></div>
-<div class="wrap">
-  <div class="col">
-    <div class="clock">
-      <div class="time" id="time">--:--</div>
-      <div class="date" id="date"></div>
-    </div>
-    <div class="card">
-      <h2><span id="wTitle"></span><span class="stamp" id="wStamp"></span></h2>
-      <div id="weather"><div class="note">…</div></div>
-    </div>
-    <div class="card">
-      <h2><span>Portfolio</span><span class="stamp" id="pStamp"></span></h2>
-      <div id="portfolio"><div class="note">…</div></div>
-    </div>
+<div class="wrap"><div class="grid">
+  <div class="clock">
+    <div class="time" id="time">--:--</div>
+    <div class="date" id="date"></div>
   </div>
-</div>`;
+  <div class="card weather">
+    <h2><span id="wTitle"></span><span class="stamp" id="wStamp"></span></h2>
+    <div id="weather"><div class="note">…</div></div>
+  </div>
+  <div class="card chart">
+    <h2><span id="cTitle"></span><span class="stamp" id="cStamp"></span></h2>
+    <div class="chartbox" id="chart"></div>
+  </div>
+  <div class="brokers" id="brokers"></div>
+  <div class="card stats">
+    <h2><span id="sTitle"></span><span class="stamp" id="pStamp"></span></h2>
+    <div id="stats"><div class="note">…</div></div>
+  </div>
+</div></div>`;
 
 /* ---------- settings (overridden by Lively's Customize panel) ---------- */
 const CURRENCIES = ["CZK", "USD", "EUR"];
 const LANGS = ["cs", "en"];
 const cfg = {
   city: "Praha",        // weather location, looked up by name
-  apiKey: "",
-  holdings: "AAPL:10, MSFT:5",
+  apiKey: "",           // Finnhub, for live US stock prices
+  holdings: "AAPL:10, MSFT:5", // used only when no broker data is present
   currency: 0,          // index into CURRENCIES
   lang: 0,              // index into LANGS
   showHoldings: true,
-  useIbkr: true,        // use positions.js from ibkr-sync.ps1
-  useEtoro: true,       // use etoro.js from etoro-sync.ps1
-  maxRows: 12,          // holdings rows to list; the rest collapse into "+N more"
+  useIbkr: true,        // positions.js from ibkr-sync.ps1
+  useEtoro: true,       // etoro.js from etoro-sync.ps1
+  maxRows: 40,          // cap on holdings rows per card (cards also fit rows to their height)
   seconds: false,
 };
 
 const T = {
   cs: { portfolio: "Portfolio", today: "dnes", feels: "pocitově", wind: "vítr", hum: "vlhkost",
         needKey: "Vlož Finnhub API klíč a své akcie v Lively → Přizpůsobit.",
-        noHold: "Zadej akcie ve formátu AAPL:10, MSFT:5", fail: "Nepodařilo se načíst data", unknown: "neznámý symbol", eod: "závěr.", more: "dalších" },
+        noHold: "Zadej akcie ve formátu AAPL:10, MSFT:5", fail: "Nepodařilo se načíst data", unknown: "neznámý symbol",
+        eod: "závěr.", more: "dalších", overview: "Celkový přehled", cash: "Hotovost", pnl: "Nerealizovaný zisk",
+        chg1: "Změna za 1 měsíc", chg3: "Změna za 3 měsíce", chg6: "Změna za 6 měsíců", high: "Maximum (6 měs.)", low: "Minimum (6 měs.)",
+        positions: "Počet pozic", chart: "Celková hodnota · 6 měsíců", records: { one: "záznam", few: "záznamy", many: "záznamu", other: "záznamů" },
+        noHistory: "Historie zatím není. První záznam vytvoří synchronizace IBKR (každých 8 h).",
+        collecting: "Historie se sbírá od {d}. Graf se doplňuje při každé synchronizaci IBKR (každých 8 h)." },
   en: { portfolio: "Portfolio", today: "today", feels: "feels", wind: "wind", hum: "humidity",
         needKey: "Add your Finnhub API key and holdings in Lively → Customize.",
-        noHold: "Enter holdings like AAPL:10, MSFT:5", fail: "Couldn't load data", unknown: "unknown symbol", eod: "close", more: "more" },
+        noHold: "Enter holdings like AAPL:10, MSFT:5", fail: "Couldn't load data", unknown: "unknown symbol",
+        eod: "close", more: "more", overview: "Overview", cash: "Cash", pnl: "Unrealized P&L",
+        chg1: "1-month change", chg3: "3-month change", chg6: "6-month change", high: "6-month high", low: "6-month low",
+        positions: "Positions", chart: "Total value · 6 months", records: { one: "record", other: "records" },
+        noHistory: "No history yet. The IBKR sync (every 8 h) writes the first record.",
+        collecting: "Collecting history since {d}. The chart grows with every IBKR sync (every 8 h)." },
 };
 const WMO = {
   0: ["☀️", "Jasno", "Clear"], 1: ["🌤️", "Skoro jasno", "Mainly clear"], 2: ["⛅", "Polojasno", "Partly cloudy"],
@@ -59,6 +72,11 @@ const WMO = {
   82: ["⛈️", "Prudké přeháňky", "Violent showers"], 85: ["🌨️", "Sněhové přeháňky", "Snow showers"], 86: ["❄️", "Sněhové přeháňky", "Snow showers"],
   95: ["⛈️", "Bouřka", "Thunderstorm"], 96: ["⛈️", "Bouřka s kroupami", "Thunderstorm, hail"], 99: ["⛈️", "Bouřka s kroupami", "Thunderstorm, hail"],
 };
+const BROKERS = [
+  { key: "IBKR", name: "Interactive Brokers", color: "var(--ibkr)", file: "positions.js", global: "IBKR", on: () => cfg.useIbkr },
+  { key: "eToro", name: "eToro", color: "var(--etoro)", file: "etoro.js", global: "ETORO", on: () => cfg.useEtoro },
+];
+const DAY = 864e5;
 
 const $ = (id) => document.getElementById(id);
 const L = () => LANGS[cfg.lang] || "cs";
@@ -66,6 +84,7 @@ const t = (k) => T[L()][k];
 const loc = () => (L() === "cs" ? "cs-CZ" : "en-GB");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hhmm = (d) => d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" });
+const shortDate = (d) => d.toLocaleDateString(loc(), { day: "numeric", month: "numeric" });
 
 /* ---------- clock ---------- */
 function tick() {
@@ -135,21 +154,20 @@ function renderWeather() {
   $("wStamp").textContent = hhmm(new Date(w._at || Date.now()));
 }
 
-/* ---------- portfolio ---------- */
+/* ---------- data sources ---------- */
 function parseHoldings(s) {
   return String(s || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).map((x) => {
     const m = x.match(/^([A-Za-z0-9.\-:^=]+?)\s*[: ]\s*([\d.,]+)$/);
-    return m ? { sym: m[1].toUpperCase(), qty: parseFloat(m[2].replace(",", ".")), cur: "USD", mark: 0 } : null;
+    return m ? { sym: m[1].toUpperCase(), qty: parseFloat(m[2].replace(",", ".")), cur: "USD", mark: 0, canLive: true } : null;
   }).filter((h) => h && h.qty > 0);
 }
 
-// Broker files are written next to this page by the sync scripts:
-//   positions.js (ibkr-sync.ps1)  -> window.IBKR
-//   etoro.js     (etoro-sync.ps1) -> window.ETORO
+// Data files are written next to this page by the sync scripts (window.NAME = {...}).
 function loadDataFile(file, globalName) {
   return new Promise((done) => {
     const id = "data-" + globalName;
     document.getElementById(id)?.remove();
+    window[globalName] = undefined;
     const s = document.createElement("script");
     s.id = id;
     s.src = file + "?" + Date.now();
@@ -157,21 +175,6 @@ function loadDataFile(file, globalName) {
     s.onerror = () => done(null);
     document.head.appendChild(s);
   });
-}
-async function getHoldings() {
-  const [ibkr, etoro] = await Promise.all([
-    cfg.useIbkr ? loadDataFile("positions.js", "IBKR") : null,
-    cfg.useEtoro ? loadDataFile("etoro.js", "ETORO") : null,
-  ]);
-  const out = [];
-  for (const [broker, d] of [["IBKR", ibkr], ["eToro", etoro]]) {
-    for (const p of (d && d.positions) || []) {
-      out.push({ sym: p.symbol, qty: p.quantity, cur: p.currency, mark: p.markPrice,
-                 canLive: p.live ?? p.currency === "USD", broker });
-    }
-  }
-  if (out.length) return out;
-  return parseHoldings(cfg.holdings).map((h) => ({ ...h, canLive: true, broker: "" }));
 }
 
 let fx = null; // units of each currency per 1 USD
@@ -186,15 +189,30 @@ async function loadFx() {
   if (fx) localStorage.setItem("fx", JSON.stringify(fx));
 }
 
-let pf = null;
+let pf = null, history = null;
 async function loadPortfolio() {
-  const holdings = await getHoldings();
-  if (!holdings.length) { $("portfolio").innerHTML = `<div class="note">${t(cfg.apiKey ? "noHold" : "needKey")}</div>`; $("pStamp").textContent = ""; return; }
+  const groups = [];
+  for (const b of BROKERS) {
+    if (!b.on()) continue;
+    const d = await loadDataFile(b.file, b.global);
+    if (!d || !d.positions || !d.positions.length) continue;
+    groups.push({
+      key: b.key, name: b.name, color: b.color, stamp: d.asOf || d.updated, cash: d.cash || null, pnl: d.pnl || null,
+      holdings: d.positions.map((p) => ({ sym: p.symbol, qty: p.quantity, cur: p.currency, mark: p.markPrice, canLive: p.live ?? p.currency === "USD" })),
+    });
+  }
+  history = await loadDataFile("history.js", "HISTORY");
+  if (!groups.length) {
+    const h = parseHoldings(cfg.holdings);
+    if (!h.length) { $("brokers").innerHTML = `<div class="card"><div class="note">${t(cfg.apiKey ? "noHold" : "needKey")}</div></div>`; return; }
+    groups.push({ key: "manual", name: t("portfolio"), color: "var(--manual)", holdings: h, cash: null, pnl: null });
+  }
   if (!fx) await loadFx();
+
   // Finnhub's free plan only has US listings: live quotes for US stocks, the broker's last price for the rest.
   const quotes = {};
   if (cfg.apiKey) {
-    const syms = [...new Set(holdings.filter((h) => h.canLive).map((h) => h.sym))];
+    const syms = [...new Set(groups.flatMap((g) => g.holdings.filter((h) => h.canLive).map((h) => h.sym)))];
     await Promise.all(syms.map(async (sym) => {
       try {
         const q = await getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(cfg.apiKey)}`);
@@ -202,59 +220,235 @@ async function loadPortfolio() {
       } catch {}
     }));
   }
-  const items = holdings.map((h) => {
-    const q = h.canLive && quotes[h.sym];
-    return q ? { ...h, price: q.c, prev: q.pc || q.c, dp: q.dp ?? 0, live: true }
-             : { ...h, price: h.mark || 0, prev: h.mark || 0, dp: 0, live: false };
-  });
-  if (items.some((x) => x.live) || !pf) {
-    pf = { items, at: Date.now() };
-    localStorage.setItem("pf", JSON.stringify(pf));
+  for (const g of groups) {
+    g.items = g.holdings.map((h) => {
+      const q = h.canLive && quotes[h.sym];
+      return q ? { ...h, price: q.c, prev: q.pc || q.c, live: true }
+               : { ...h, price: h.mark || 0, prev: h.mark || 0, live: false };
+    });
+    delete g.holdings;
   }
-  renderPortfolio();
+  // Keep the last good snapshot if the quote service is down.
+  if (!cfg.apiKey || Object.keys(quotes).length || !pf) {
+    pf = { groups, at: Date.now() };
+    localStorage.setItem("pf2", JSON.stringify(pf));
+  }
+  render();
 }
-function renderPortfolio() {
-  if (!pf || !pf.items) pf = JSON.parse(localStorage.getItem("pf") || "null");
-  if (!pf || !pf.items) return;
+
+/* ---------- rendering ---------- */
+function fmt() {
   let cur = CURRENCIES[cfg.currency] || "CZK";
   if (!fx || !fx[cur]) cur = "USD";
-  const conv = (v, from) => (fx && fx[from] ? (v / fx[from]) * (fx[cur] || 1) : v);
-  const money = (v) => new Intl.NumberFormat(loc(), { style: "currency", currency: cur, maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v);
+  const conv = (v, from) => (v == null ? null : fx && fx[from] ? (v / fx[from]) * (fx[cur] || 1) : v);
+  const nf = (o) => new Intl.NumberFormat(loc(), { style: "currency", currency: cur, ...o });
+  const money = (v) => nf({ maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v);
+  const compact = (v) => nf({ notation: "compact", maximumFractionDigits: 2 }).format(v);
   const pct = (v) => (v > 0 ? "+" : "") + v.toFixed(2).replace(".", L() === "cs" ? "," : ".") + " %";
+  const signed = (v) => (v >= 0 ? "+" : "−") + money(Math.abs(v));
+  const mapTotal = (m) => (m ? Object.entries(m).reduce((s, [c, v]) => s + conv(+v || 0, c), 0) : 0);
+  return { cur, conv, money, compact, pct, signed, mapTotal };
+}
 
-  // Totals, per-broker subtotals, and rows merged by symbol (same stock held at both brokers = one row).
-  let total = 0, prev = 0;
-  const byBroker = {}, bySym = new Map();
-  for (const h of pf.items) {
-    const value = conv(h.price * h.qty, h.cur), before = conv(h.prev * h.qty, h.cur);
-    total += value; prev += before;
-    if (h.broker) byBroker[h.broker] = (byBroker[h.broker] || 0) + value;
-    const r = bySym.get(h.sym) || { sym: h.sym, value: 0, prev: 0, live: false, known: false };
-    r.value += value; r.prev += before; r.live ||= h.live; r.known ||= h.price > 0;
-    bySym.set(h.sym, r);
-  }
-  const sorted = [...bySym.values()].sort((a, b) => b.value - a.value);
-  const max = Math.max(1, Math.round(cfg.maxRows) || sorted.length);
-  const shown = sorted.slice(0, max), hidden = sorted.slice(max);
-  let rows = shown.map((r) => {
+function render() {
+  if (!pf || !pf.groups) pf = JSON.parse(localStorage.getItem("pf2") || "null");
+  if (!pf || !pf.groups) return;
+  const f = fmt();
+  const views = pf.groups.map((g) => {
+    const bySym = new Map();
+    let positions = 0, prev = 0;
+    for (const h of g.items) {
+      const v = f.conv(h.price * h.qty, h.cur), p = f.conv(h.prev * h.qty, h.cur);
+      positions += v; prev += p;
+      const r = bySym.get(h.sym) || { sym: h.sym, value: 0, prev: 0, live: false, known: false };
+      r.value += v; r.prev += p; r.live ||= h.live; r.known ||= h.price > 0;
+      bySym.set(h.sym, r);
+    }
+    const cash = f.mapTotal(g.cash);
+    return {
+      key: g.key, name: g.name, color: g.color, stamp: g.stamp,
+      rows: [...bySym.values()].sort((a, b) => b.value - a.value),
+      cash, pnl: g.pnl ? f.mapTotal(g.pnl) : null,
+      value: positions + cash, prev: prev + cash,
+    };
+  });
+  const series = historySeries(views, f);
+  renderBrokers(views, f);
+  renderStats(views, series, f);
+  renderChart(series, f);
+  $("pStamp").textContent = hhmm(new Date(pf.at));
+}
+
+function stampText(s) {
+  if (!s) return "";
+  const m = String(s).match(/^(\d{4})(\d{2})(\d{2})$/); // IBKR Flex: end-of-day date
+  if (m) return shortDate(new Date(+m[1], +m[2] - 1, +m[3]));
+  const d = new Date(s);
+  return isNaN(d) ? "" : (Date.now() - d < DAY ? hhmm(d) : shortDate(d));
+}
+
+function changeLine(f, now, before) {
+  const diff = now - before, p = before ? (diff / before) * 100 : 0;
+  return `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${f.money(Math.abs(diff))} (${f.pct(p)})</span>`;
+}
+
+function renderBrokers(views, f) {
+  const box = $("brokers");
+  box.innerHTML = views.map((v, i) => {
+    const extras = [];
+    if (v.cash) extras.push(`${t("cash")} ${f.money(v.cash)}`);
+    if (v.pnl != null) extras.push(`${t("pnl")} <span class="${v.pnl >= 0 ? "up" : "down"}">${f.signed(v.pnl)}</span>`);
+    return `<div class="card broker">
+      <h2><span><span class="dot" style="background:${v.color}"></span>${esc(v.name)}</span><span class="stamp">${stampText(v.stamp)}</span></h2>
+      <div class="bigval">${f.money(v.value)}</div>
+      <div class="chg">${changeLine(f, v.value, v.prev)} ${t("today")}</div>
+      ${extras.length ? `<div class="sub">${extras.join(" · ")}</div>` : ""}
+      ${cfg.showHoldings ? `<div class="rows" id="rows${i}"></div>` : ""}
+    </div>`;
+  }).join("");
+  if (!cfg.showHoldings) return;
+  lastFit = () => views.forEach((v, i) => $("rows" + i) && fitRows($("rows" + i), v.rows, f));
+  lastFit();
+}
+// Re-fit the holdings lists whenever the cards change size (e.g. when the weather card fills in).
+let lastFit = null;
+new ResizeObserver(() => lastFit && lastFit()).observe($("brokers"));
+
+// Show as many holdings as fit the card; the rest collapse into "+N more".
+function fitRows(box, rows, f) {
+  const row = (r) => {
     const dp = r.prev ? ((r.value - r.prev) / r.prev) * 100 : 0;
     return `<div class="sym">${esc(r.sym)}</div>
-      <div class="val">${r.known ? money(r.value) : t("unknown")}</div>
-      <div class="pct ${r.live ? (dp >= 0 ? "up" : "down") : "eod"}">${r.live ? pct(dp) : t("eod")}</div>`;
-  }).join("");
-  if (hidden.length) {
-    rows += `<div class="sym more">+${hidden.length} ${t("more")}</div>
-      <div class="val">${money(hidden.reduce((s, r) => s + r.value, 0))}</div><div></div>`;
+      <div class="val">${r.known ? f.money(r.value) : t("unknown")}</div>
+      <div class="pct ${r.live ? (dp >= 0 ? "up" : "down") : "eod"}">${r.live ? f.pct(dp) : t("eod")}</div>`;
+  };
+  const draw = (n) => {
+    const rest = rows.slice(n);
+    box.innerHTML = rows.slice(0, n).map(row).join("") + (rest.length
+      ? `<div class="sym soft">+${rest.length} ${t("more")}</div><div class="val">${f.money(rest.reduce((s, r) => s + r.value, 0))}</div><div></div>`
+      : "");
+  };
+  let n = Math.min(rows.length, Math.max(1, Math.round(cfg.maxRows) || rows.length));
+  draw(n);
+  while (n > 1 && box.scrollHeight > box.clientHeight + 1) draw(--n);
+}
+
+/* ---------- history & statistics ---------- */
+// History rows come from log-portfolio.ps1 (history.js); the current live total is appended as the last point.
+function historySeries(views, f) {
+  const pts = ((history && history.rows) || []).map((r) => ({
+    t: new Date(r.t).getTime(), total: f.conv(r.total, r.c || "CZK"), i: f.conv(r.i, r.c || "CZK"), e: f.conv(r.e, r.c || "CZK"),
+  })).filter((p) => isFinite(p.t) && p.total != null);
+  const by = (k) => { const v = views.find((x) => x.key === k); return v ? v.value : null; };
+  pts.push({ t: Date.now(), total: views.reduce((s, v) => s + v.value, 0), i: by("IBKR"), e: by("eToro"), live: true });
+  return pts.sort((a, b) => a.t - b.t);
+}
+function valueAt(series, daysAgo) {
+  const target = Date.now() - daysAgo * DAY;
+  let hit = null;
+  for (const p of series) if (!p.live && p.t <= target) hit = p;
+  return hit;
+}
+
+function renderStats(views, series, f) {
+  const total = views.reduce((s, v) => s + v.value, 0), prev = views.reduce((s, v) => s + v.prev, 0);
+  const kv = [];
+  if (views.length > 1) {
+    for (const v of views) kv.push([`<span class="dot" style="background:${v.color}"></span>${esc(v.name)}`, f.money(v.value)]);
   }
-  const brokers = Object.keys(byBroker);
-  const split = brokers.length > 1 ? `<div class="split">${brokers.map((b) => `${b} ${money(byBroker[b])}`).join(" · ")}</div>` : "";
-  const diff = total - prev, diffPct = prev ? (diff / prev) * 100 : 0;
-  $("portfolio").innerHTML = `
-    <div class="total">${money(total)}</div>
-    <div class="chg ${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${money(Math.abs(diff))} (${pct(diffPct)}) ${t("today")}</div>
-    ${split}
-    ${cfg.showHoldings ? `<div class="rows">${rows}</div>` : ""}`;
-  $("pStamp").textContent = hhmm(new Date(pf.at));
+  const cash = views.reduce((s, v) => s + v.cash, 0);
+  if (cash) kv.push([t("cash"), f.money(cash)]);
+  const pnls = views.filter((v) => v.pnl != null);
+  if (pnls.length) {
+    const p = pnls.reduce((s, v) => s + v.pnl, 0);
+    kv.push([t("pnl") + (pnls.length < views.length ? ` (${pnls.map((v) => esc(v.key)).join(", ")})` : ""), `<span class="${p >= 0 ? "up" : "down"}">${f.signed(p)}</span>`]);
+  }
+  for (const [k, days] of [["chg1", 30], ["chg3", 91], ["chg6", 182]]) {
+    const p = valueAt(series, days);
+    kv.push([t(k), p ? changeLine(f, total, p.total) : `<span class="note">—</span>`]);
+  }
+  const win = series.filter((p) => p.t >= Date.now() - 182.5 * DAY);
+  if (win.length > 1) {
+    const hi = win.reduce((a, b) => (b.total > a.total ? b : a)), lo = win.reduce((a, b) => (b.total < a.total ? b : a));
+    kv.push([t("high"), `${f.money(hi.total)} <span class="note">${shortDate(new Date(hi.t))}</span>`]);
+    kv.push([t("low"), `${f.money(lo.total)} <span class="note">${shortDate(new Date(lo.t))}</span>`]);
+  }
+  kv.push([t("positions"), String(views.reduce((s, v) => s + v.rows.length, 0))]);
+
+  const alloc = views.length > 1 ? `
+    <div class="alloc">${views.map((v) => `<span style="flex:${Math.max(v.value, 0)} 1 0;background:${v.color}"></span>`).join("")}</div>
+    <div class="alloc-legend">${views.map((v) => `<span><span class="dot" style="background:${v.color}"></span>${esc(v.key === "manual" ? v.name : v.key)} ${total ? Math.round((v.value / total) * 100) : 0} %</span>`).join("")}</div>` : "";
+
+  $("sTitle").textContent = t("overview");
+  $("stats").innerHTML = `
+    <div class="bigval">${f.money(total)}</div>
+    <div class="chg">${changeLine(f, total, prev)} ${t("today")}</div>
+    ${alloc}
+    <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}</div>`;
+}
+
+/* ---------- chart: total value, last 6 months ---------- */
+function niceStep(span) {
+  const p = Math.pow(10, Math.floor(Math.log10(span))), x = span / p;
+  return (x <= 1 ? 1 : x <= 2 ? 2 : x <= 2.5 ? 2.5 : x <= 5 ? 5 : 10) * p;
+}
+function renderChart(series, f) {
+  const box = $("chart");
+  const n = (history && history.rows && history.rows.length) || 0;
+  $("cTitle").textContent = t("chart");
+  $("cStamp").textContent = n ? `${n} ${t("records")[new Intl.PluralRules(loc()).select(n)] || t("records").other}` : "";
+  const x1 = Date.now(), x0 = x1 - 182.5 * DAY;
+  const pts = series.filter((p) => p.t >= x0);
+  if (pts.length < 2 || pts[pts.length - 1].t - pts[0].t < DAY) {
+    const first = pts.find((p) => !p.live);
+    box.innerHTML = `<div class="empty note">${first ? t("collecting").replace("{d}", new Date(first.t).toLocaleString(loc(), { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })) : t("noHistory")}</div>`;
+    return;
+  }
+
+  const W = box.clientWidth, H = box.clientHeight, m = { l: 78, r: 110, t: 8, b: 22 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  let lo = Math.min(...pts.map((p) => p.total)), hi = Math.max(...pts.map((p) => p.total));
+  const pad = (hi - lo) * 0.12 || hi * 0.02 || 1;
+  const step = niceStep((hi - lo + 2 * pad) / 4);
+  const y0 = Math.floor((lo - pad) / step) * step, y1 = Math.ceil((hi + pad) / step) * step;
+  const X = (tm) => m.l + ((tm - x0) / (x1 - x0)) * pw;
+  const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * ph;
+
+  let svg = "";
+  for (let v = y0; v <= y1 + step / 2; v += step) {
+    svg += `<line class="gridline" x1="${m.l}" x2="${m.l + pw}" y1="${Y(v)}" y2="${Y(v)}"/>
+      <text x="${m.l - 10}" y="${Y(v) + 4}" text-anchor="end">${esc(f.compact(v))}</text>`;
+  }
+  const d = new Date(x0); d.setDate(1); d.setHours(0, 0, 0, 0);
+  for (d.setMonth(d.getMonth() + 1); d.getTime() <= x1; d.setMonth(d.getMonth() + 1)) {
+    svg += `<text x="${X(d.getTime())}" y="${H - 4}" text-anchor="middle">${esc(d.toLocaleDateString(loc(), { month: "short" }))}</text>`;
+  }
+  svg += `<path class="line" d="${pts.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)},${Y(p.total).toFixed(1)}`).join("")}"/>`;
+  const last = pts[pts.length - 1];
+  svg += `<circle cx="${X(last.t)}" cy="${Y(last.total)}" r="4" fill="var(--fg)" stroke="#161b29" stroke-width="2"/>
+    <text class="endlabel" x="${X(last.t) + 10}" y="${Y(last.total) + 4}">${esc(f.compact(last.total))}</text>
+    <line class="cross" id="cx" y1="${m.t}" y2="${m.t + ph}" visibility="hidden"/>
+    <circle id="cdot" r="5" fill="var(--fg)" stroke="#161b29" stroke-width="2" visibility="hidden"/>
+    <rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent" id="chit"/>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("chart"))}">${svg}</svg><div class="tip" id="ctip" hidden></div>`;
+
+  // Hover (works when Lively's "wallpaper interaction" passes the mouse through).
+  const hit = $("chit"), cx = $("cx"), cdot = $("cdot"), tip = $("ctip");
+  hit.addEventListener("mousemove", (ev) => {
+    const r = box.getBoundingClientRect(), mx = ev.clientX - r.left;
+    const p = pts.reduce((a, b) => (Math.abs(X(b.t) - mx) < Math.abs(X(a.t) - mx) ? b : a));
+    const px = X(p.t), py = Y(p.total);
+    cx.setAttribute("x1", px); cx.setAttribute("x2", px); cx.setAttribute("visibility", "visible");
+    cdot.setAttribute("cx", px); cdot.setAttribute("cy", py); cdot.setAttribute("visibility", "visible");
+    const parts = [`<b>${f.money(p.total)}</b>`];
+    if (p.i != null) parts.push(`<span class="dot" style="background:var(--ibkr)"></span>IBKR ${f.money(p.i)}`);
+    if (p.e != null) parts.push(`<span class="dot" style="background:var(--etoro)"></span>eToro ${f.money(p.e)}`);
+    tip.innerHTML = `${new Date(p.t).toLocaleString(loc(), { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}<br>${parts.join("<br>")}`;
+    tip.hidden = false;
+    tip.style.left = Math.min(px + 12, W - tip.offsetWidth) + "px";
+    tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + "px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.hidden = true; cx.setAttribute("visibility", "hidden"); cdot.setAttribute("visibility", "hidden"); });
 }
 
 /* ---------- Lively integration ---------- */
@@ -289,4 +483,6 @@ setTimeout(() => {
 setInterval(loadWeather, 15 * 60 * 1000);
 setInterval(loadPortfolio, 5 * 60 * 1000);
 setInterval(loadFx, 60 * 60 * 1000);
+let resizeTimer = null;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 200); });
 })();

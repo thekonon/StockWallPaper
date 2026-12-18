@@ -38,11 +38,11 @@
   },
   "maxRows": {
     "type": "slider",
-    "value": 12,
+    "value": 40,
     "min": 3,
-    "max": 40,
+    "max": 60,
     "step": 1,
-    "text": "Holdings rows to show"
+    "text": "Max holdings rows per card (cards also fit to height)"
   },
   "showHoldings": {
     "type": "checkbox",

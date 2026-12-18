@@ -1,44 +1,42 @@
 <#
-  Fetches open positions from an IBKR Flex Query and writes them to positions.js for the Lively wallpaper.
+  Fetches open positions from an IBKR Flex Query and writes them to positions.js for the Lively wallpaper,
+  then runs log-portfolio.ps1 (refreshes eToro, appends a row to the CSV history).
 
-  One-time setup (stores the token encrypted with Windows DPAPI, readable only by your user account):
-    powershell -File ibkr-sync.ps1 -Setup                 # prompts for token + query ID
+  One-time setup (token stored encrypted with Windows DPAPI, readable only by your user account;
+  also registers the scheduled task, every 8 hours):
+    powershell -File ibkr-sync.ps1 -Setup
+  Re-register only the scheduled task:
+    powershell -File ibkr-sync.ps1 -InstallTask
   Normal run (what the scheduled task does):
     powershell -File ibkr-sync.ps1
 #>
 param(
   [switch]$Setup,
+  [switch]$InstallTask,
+  [switch]$NoLog,
   [string]$Token,
-  [string]$QueryId,
-  [string]$OutFile = "$env:LOCALAPPDATA\Lively Wallpaper\Library\wallpapers\deskinfo.mw1\positions.js"
+  [string]$QueryId
 )
-$ErrorActionPreference = 'Stop'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-
-$cfgDir  = Join-Path $env:LOCALAPPDATA 'MyWidget'
-$cfgFile = Join-Path $cfgDir 'ibkr.json'
-$logFile = Join-Path $cfgDir 'ibkr-sync.log'
-New-Item -ItemType Directory -Force $cfgDir | Out-Null
-function Write-Log($msg) { "$(Get-Date -Format s)  $msg" | Add-Content $logFile; Write-Host $msg }
+. "$PSScriptRoot\common.ps1"
+$cfgFile = Join-Path $MwDir 'ibkr.json'
+$OutFile = Join-Path $MwWallpaper 'positions.js'
 
 if ($Setup) {
-  $sec = if ($Token) { ConvertTo-SecureString $Token -AsPlainText -Force } else { Read-Host 'IBKR Flex token' -AsSecureString }
+  if (-not $Token)   { $Token = Read-Secret 'IBKR Flex token' }
   if (-not $QueryId) { $QueryId = Read-Host 'Flex Query ID' }
-  @{ queryId = $QueryId; token = (ConvertFrom-SecureString $sec) } | ConvertTo-Json | Set-Content $cfgFile -Encoding UTF8
-  Write-Log "Saved encrypted config to $cfgFile"
-
-  # Scheduled task: daily at 07:30 (Flex positions are end-of-day) and at logon. conhost --headless = no window flash.
-  $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
-  $triggers = @((New-ScheduledTaskTrigger -Daily -At 7:30), (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME))
-  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-  Register-ScheduledTask -TaskName 'MyWidget IBKR Sync' -Action $action -Trigger $triggers -Settings $settings -Description 'Updates IBKR positions for the Desk Info Lively wallpaper' -Force | Out-Null
-  Write-Log "Registered scheduled task 'MyWidget IBKR Sync'"
+  @{ queryId = $QueryId; token = (Protect-Text $Token) } | ConvertTo-Json | Set-Content $cfgFile -Encoding UTF8
+  Write-MwLog ibkr-sync "Saved encrypted config to $cfgFile"
+}
+if ($Setup -or $InstallTask) {
+  # Every 8 hours from midnight (00:00, 08:00, 16:00); a missed run starts as soon as the PC is on.
+  $t = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Hours 8)
+  Register-MwTask 'MyWidget IBKR Sync' $PSCommandPath $t 'Updates IBKR positions for the Desk Info wallpaper and logs portfolio value'
+  if ($InstallTask) { return }
 }
 
 if (-not (Test-Path $cfgFile)) { throw "Not configured. Run: ibkr-sync.ps1 -Setup" }
 $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString $cfg.token))
-try { $tok = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+$tok = Unprotect-Text $cfg.token
 
 $base = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService'
 function Get-Xml($url) { [xml](Invoke-WebRequest -UseBasicParsing -UserAgent 'MyWidget/1.0' $url).Content }
@@ -58,7 +56,7 @@ try {
   if (-not $stmt) { throw 'Timed out waiting for the statement' }
 
   # Aggregate across accounts; keep only summary rows if the query was set to lot-level detail.
-  $agg = [ordered]@{}; $asOf = $null
+  $agg = [ordered]@{}; $asOf = $null; $cash = @{}; $pnl = @{}
   foreach ($s in @($stmt.FlexQueryResponse.FlexStatements.FlexStatement)) {
     $asOf = $s.toDate
     foreach ($p in @($s.OpenPositions.OpenPosition)) {
@@ -68,17 +66,28 @@ try {
         $agg[$key] = [ordered]@{ symbol = $p.symbol; quantity = 0.0; currency = $p.currency; exchange = $p.listingExchange; markPrice = [double]$p.markPrice }
       }
       $agg[$key].quantity += [double]$p.position
+      # Optional: present only if the query includes "FIFO P/L Unrealized".
+      if ($p.fifoPnlUnrealized) { $pnl[$p.currency] = [double]$pnl[$p.currency] + [double]$p.fifoPnlUnrealized }
+    }
+    # Optional: present only if the query includes the "Cash Report" section.
+    foreach ($c in @($s.CashReport.CashReportCurrency)) {
+      if ($c -and $c.currency -and $c.currency -ne 'BASE_SUMMARY' -and $c.endingCash) { $cash[$c.currency] = [double]$cash[$c.currency] + [double]$c.endingCash }
     }
   }
 
-  $data = [ordered]@{ asOf = $asOf; updated = (Get-Date).ToString('s'); positions = @($agg.Values | Where-Object { $_.quantity -ne 0 }) }
-  $js = "window.IBKR = " + ($data | ConvertTo-Json -Depth 4 -Compress) + ";"
-  $tmp = "$OutFile.tmp"
-  [IO.File]::WriteAllText($tmp, $js, (New-Object Text.UTF8Encoding $false))
-  Move-Item $tmp $OutFile -Force
-  Write-Log "OK: $($data.positions.Count) positions as of $asOf -> $OutFile"
+  $data = [ordered]@{
+    asOf = $asOf; updated = (Get-Date).ToString('s')
+    positions = @($agg.Values | Where-Object { $_.quantity -ne 0 })
+    cash = $(if ($cash.Count) { $cash } else { $null })
+    pnl  = $(if ($pnl.Count)  { $pnl }  else { $null })
+  }
+  Write-JsData $OutFile 'IBKR' $data
+  Write-MwLog ibkr-sync "OK: $($data.positions.Count) positions as of $asOf -> $OutFile"
 }
 catch {
-  Write-Log "ERROR: $($_.Exception.Message)"
+  Write-MwLog ibkr-sync "ERROR: $($_.Exception.Message)"
+  if (-not $NoLog) { & "$PSScriptRoot\log-portfolio.ps1" }   # still log, with the last known IBKR positions
   exit 1
 }
+
+if (-not $NoLog) { & "$PSScriptRoot\log-portfolio.ps1" }
