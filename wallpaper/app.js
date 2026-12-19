@@ -45,6 +45,7 @@ const cfg = {
   interactive: true,    // background reacts to mouse moves and clicks (needs Lively's wallpaper input set to Mouse)
   goal: "",             // portfolio goal in the display currency; empty = next round milestone
   showNameDay: true,    // Czech name day and next public holiday under the date
+  fps: 30,              // background drift frame rate; 0 = still
 };
 
 const T = {
@@ -610,6 +611,23 @@ function renderDock() {
   $("dock").innerHTML = `<div class="links">${links}</div><div class="games">${games}</div>`;
 }
 renderDock();
+
+/* ---------- background frame-rate cap ---------- */
+// CSS animations run at the monitor's refresh rate (often 144 Hz). The drift is far too slow to need that,
+// so the blob animations are paused and stepped by hand at cfg.fps: the page only repaints on those steps.
+(function cappedDrift() {
+  const anims = [...document.querySelectorAll(".bg i")].flatMap((el) => el.getAnimations());
+  if (!anims.length) return; // reduced motion: nothing animates
+  anims.forEach((a) => a.pause());
+  let t = 0, last = performance.now();
+  const step = () => {
+    const now = performance.now(), fps = Math.max(0, Math.min(60, Number(cfg.fps) || 0));
+    if (fps) { t += Math.min(now - last, 1000); anims.forEach((a) => { a.currentTime = t; }); }
+    last = now;
+    setTimeout(step, fps ? 1000 / fps : 1000);
+  };
+  step();
+})();
 
 /* ---------- interactive background ---------- */
 // Lively forwards desktop mouse input to the wallpaper when "Wallpaper input" is set to Mouse.

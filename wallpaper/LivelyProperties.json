@@ -64,6 +64,14 @@
     "value": true,
     "text": "Background reacts to mouse (enable Lively's wallpaper input: Mouse)"
   },
+  "fps": {
+    "type": "slider",
+    "value": 30,
+    "min": 0,
+    "max": 60,
+    "step": 5,
+    "text": "Background animation FPS (0 = still, saves GPU)"
+  },
   "seconds": {
     "type": "checkbox",
     "value": false,

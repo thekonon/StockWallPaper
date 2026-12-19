@@ -65,7 +65,7 @@ GitHub Pages is free for **public** repos. The repo doesn't hold any keys or per
 
 Then **restart Lively**: right-click the tray icon → **Exit**, and start it again. Open the library, pick **Desk Info — Date, Weather & Portfolio**, and set it as your wallpaper.
 
-You can change any setting later in Lively: right-click the wallpaper → **Customize**. Settings include city, Finnhub key, manual holdings, currency, language, which brokers to use, number of rows, and seconds on the clock.
+You can change any setting later in Lively: right-click the wallpaper → **Customize**. Settings include city, Finnhub key, manual holdings, currency, language, which brokers to use, number of rows, background animation FPS (0 = still), and seconds on the clock.
 
 ### 4. Connect your portfolio
 

@@ -3,7 +3,7 @@
   --muted: rgba(246, 236, 235, 0.6);
   --faint: rgba(255, 190, 185, 0.13);
   --grid: rgba(255, 190, 185, 0.07);
-  --card: rgba(26, 8, 12, 0.5);
+  --card: rgba(26, 8, 12, 0.72);    /* fairly opaque: no backdrop blur behind cards (re-blurring every frame cost ~25% GPU) */
   --surface: #200d12;              /* approximate card colour over the background */
   --up: #5fd39a;
   --down: #ff8a8a;
@@ -112,7 +112,7 @@ body {
 .links { display: flex; flex-wrap: wrap; gap: .55rem; }
 .link {
   display: flex; flex-direction: column; align-items: center; gap: .35rem; width: 4.4rem; padding: .55rem 0 .45rem;
-  border-radius: 14px; background: var(--card); border: 1px solid var(--faint); backdrop-filter: blur(18px);
+  border-radius: 14px; background: var(--card); border: 1px solid var(--faint);
   color: var(--muted); font-size: .72rem; text-decoration: none; transition: transform .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease;
 }
 .link img { width: 26px; height: 26px; border-radius: 6px; }
@@ -143,7 +143,7 @@ body {
 
 .card {
   background: var(--card); border: 1px solid var(--faint); border-radius: 18px;
-  padding: 1.1rem 1.3rem; backdrop-filter: blur(18px); min-height: 0; overflow: hidden;
+  padding: 1.1rem 1.3rem; min-height: 0; overflow: hidden;
 }
 .card h2 { font-size: .78rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: .7rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .card h2 .stamp { font-weight: 400; letter-spacing: .02em; text-transform: none; white-space: nowrap; }
