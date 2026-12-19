@@ -7,6 +7,7 @@ window.__deskinfoStarted = true;
 document.body.innerHTML = `
 <div class="bg"><div class="layer"><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b></div><div class="glow" id="glow"></div></div><div class="grain"></div><div class="vignette"></div>
 <div class="wrap"><div class="grid">
+  <div class="dock" id="dock"></div>
   <div class="clock">
     <div class="time" id="time">--:--</div>
     <div class="date" id="date"></div>
@@ -582,6 +583,33 @@ function renderChart(series, f) {
   });
   hit.addEventListener("mouseleave", () => { tip.hidden = true; cx.setAttribute("visibility", "hidden"); cdot.setAttribute("visibility", "hidden"); });
 }
+
+/* ---------- launcher dock ---------- */
+// Website shortcuts open in the default browser; game tiles use the launchers' own link schemes
+// (steam://rungameid/<app id>, battlenet://<game>), which Windows hands to Steam / Battle.net.
+const LINKS = [
+  { name: "YouTube", url: "https://www.youtube.com/" },
+  { name: "Gmail", url: "https://mail.google.com/" },
+  { name: "eToro", url: "https://www.etoro.com/portfolio" },
+  { name: "IBKR", url: "https://www.interactivebrokers.com/portal/" },
+  { name: "Seznam", url: "https://www.seznam.cz/" },
+  { name: "ChatGPT", url: "https://chatgpt.com/" },
+];
+const GAMES = [
+  { name: "Factorio", url: "steam://rungameid/427520", steamId: 427520 },
+  { name: "Elden Ring", url: "steam://rungameid/1245620", steamId: 1245620 },
+  { name: "World of Warcraft", url: "battlenet://WoW", note: "Battle.net" },
+];
+function renderDock() {
+  const favicon = (url) => `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`;
+  const links = LINKS.map((l) => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.url)}">
+      <img src="${favicon(l.url)}" alt="">${esc(l.name)}</a>`).join("");
+  const games = GAMES.map((g) => g.steamId
+    ? `<a class="game" href="${esc(g.url)}" title="${esc(g.name)}" style="background-image:url('https://cdn.cloudflare.steamstatic.com/steam/apps/${g.steamId}/header.jpg')"><span>${esc(g.name)}</span></a>`
+    : `<a class="game text" href="${esc(g.url)}" title="${esc(g.name)}"><strong>${esc(g.name)}</strong><span>${esc(g.note || "")}</span></a>`).join("");
+  $("dock").innerHTML = `<div class="links">${links}</div><div class="games">${games}</div>`;
+}
+renderDock();
 
 /* ---------- interactive background ---------- */
 // Lively forwards desktop mouse input to the wallpaper when "Wallpaper input" is set to Mouse.

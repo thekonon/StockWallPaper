@@ -101,11 +101,35 @@ body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: auto minmax(0, 23vh) minmax(0, 1fr);
   grid-template-areas:
-    "clock   clock   weather"
+    "dock    clock   weather"
     "chart   chart   chart"
     "brokers brokers stats";
 }
 .clock   { grid-area: clock; align-self: center; text-align: right; padding-right: 1vw; }
+.dock    { grid-area: dock; align-self: center; display: flex; flex-direction: column; gap: 1.1rem; }
+
+/* launcher dock: website shortcuts + game tiles (clicks need Lively's wallpaper input set to Mouse) */
+.links { display: flex; flex-wrap: wrap; gap: .55rem; }
+.link {
+  display: flex; flex-direction: column; align-items: center; gap: .35rem; width: 4.4rem; padding: .55rem 0 .45rem;
+  border-radius: 14px; background: var(--card); border: 1px solid var(--faint); backdrop-filter: blur(18px);
+  color: var(--muted); font-size: .72rem; text-decoration: none; transition: transform .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.link img { width: 26px; height: 26px; border-radius: 6px; }
+.games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.game {
+  position: relative; display: block; aspect-ratio: 460 / 215; border-radius: 12px; overflow: hidden;
+  border: 1px solid var(--faint); background: #1a070b center / cover no-repeat; text-decoration: none;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.game span {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 1.2rem .55rem .35rem; font-size: .72rem; color: var(--fg);
+  background: linear-gradient(transparent, rgba(10, 3, 5, .85));
+}
+.game.text { display: flex; align-items: center; justify-content: center; text-align: center; background-image: radial-gradient(circle at 30% 20%, #5b2a12, #1a070b 70%); }
+.game.text strong { font-size: .95rem; font-weight: 600; color: #f4c46a; letter-spacing: .02em; line-height: 1.15; padding: 0 .4rem .9rem; }
+.link:hover, .game:hover { transform: translateY(-2px); border-color: rgba(255, 120, 130, .45); color: var(--fg); box-shadow: 0 6px 24px rgba(255, 60, 80, .25); }
+.link:active, .game:active { transform: scale(.96); }
 .weather { grid-area: weather; }
 .chart   { grid-area: chart; display: flex; flex-direction: column; }
 .stats   { grid-area: stats; }
